@@ -61,16 +61,136 @@ export interface UserSession {
       </form>
     </div>
   `,
+
   styles: [`
-    .auth-shell { min-height: 100vh; display: grid; place-items: center; background: #0f1115; color: #e6e8ec; padding: 16px; }
-    .auth-card { width: 100%; max-width: 420px; background: #171a21; border: 1px solid #2a2f3a; border-radius: 14px; padding: 28px; display: grid; gap: 14px; }
-    label { display: grid; gap: 6px; font-size: 13px; color: #b8c0cc; }
-    input, select { background: #0f1115; color: #fff; border: 1px solid #2f3542; border-radius: 8px; padding: 10px 12px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-    .primary-btn { margin-top: 6px; background: #2563eb; color: #fff; border: 0; border-radius: 8px; padding: 11px; font-weight: 600; cursor: pointer; }
-    .muted { color: #9aa3b2; font-size: 14px; margin: 0; }
-    h1 { margin: 0; font-size: 22px; }
+    :host {
+      display: block;
+      font-family: inherit;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    .auth-shell {
+      min-height: 100dvh;
+      width: 100%;
+      display: grid;
+      place-items: center;
+      padding: 20px 16px;
+      overflow-x: hidden;
+      font-family: inherit;
+      color: #0f172a;
+      background:
+        radial-gradient(circle at 20% 10%, rgba(59, 130, 246, 0.08), transparent 45%),
+        radial-gradient(circle at 80% 90%, rgba(16, 185, 129, 0.06), transparent 45%),
+        #f8fafc;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 440px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 20px;
+      padding: 32px 28px;
+      display: grid;
+      gap: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #0f172a;
+    }
+
+    .muted {
+      color: #64748b;
+      font-size: 14px;
+      line-height: 1.5;
+      margin: -6px 0 4px;
+    }
+
+    label {
+      display: grid;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #334155;
+      min-width: 0;
+    }
+
+    input, select, button {
+      font-family: inherit;
+    }
+
+    input, select {
+      width: 100%;
+      min-width: 0;
+      background: #f8fafc;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 16px; /* prevents iOS zoom */
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+
+    input::placeholder {
+      color: #94a3b8;
+    }
+
+    input:focus, select:focus {
+      background: #ffffff;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .primary-btn {
+      width: 100%;
+      margin-top: 6px;
+      background: #000000;
+      color: #ffffff;
+      border: 0;
+      border-radius: 999px;
+      padding: 12px 16px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    .primary-btn:hover {
+      background: #1f1f1f;
+    }
+
+    .primary-btn:active {
+      transform: scale(0.99);
+    }
+
+    @media (max-width: 480px) {
+      .auth-card {
+        padding: 24px 18px;
+        border-radius: 16px;
+      }
+
+      .grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
   `]
+
+
 })
 export class LoginComponent {
   name = '';
