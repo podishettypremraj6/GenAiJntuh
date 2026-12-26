@@ -1,0 +1,6 @@
+@Syllabus_HostAddress = http://localhost:5275
+
+GET {{Syllabus_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

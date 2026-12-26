@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/.angular/
+**/.vs/
+**/.vscode/
+**/dist/
+*.user
+*.suo
+*.dbmdl
+*.jfm
+appsettings.Development.json
+.env*

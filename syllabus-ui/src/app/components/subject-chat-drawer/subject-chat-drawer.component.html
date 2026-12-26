@@ -1,0 +1,47 @@
+<aside class="chat-drawer">
+  <div class="drawer-header">
+    <div>
+      <h3>{{ subject.code }} · {{ subject.title }}</h3>
+      <small>{{ subject.credits }} Credits · {{ subject.units.length }} Units</small>
+    </div>
+    <button type="button" (click)="closed.emit()">✕</button>
+  </div>
+
+  <div class="drawer-controls">
+    <select [(ngModel)]="selectedUnit">
+      <option value="ALL">All Units (Full Subject)</option>
+      @for (u of subject.units; track u.unit) {
+        <option [value]="u.unit">Unit {{ u.unit }}: {{ u.title }}</option>
+      }
+    </select>
+    <button type="button" (click)="clearChat()">Clear</button>
+  </div>
+
+  <div class="quick-prompts">
+    <button type="button" (click)="send('Summarize the selected unit for exam prep')">Unit Summary</button>
+    <button type="button" (click)="send('Give important 2-mark and 10-mark questions')">Exam Qs</button>
+    <button type="button" (click)="send('Explain with a step-by-step solved example')">Solved Example</button>
+  </div>
+
+  <div class="messages">
+    @for (m of messages(); track $index) {
+      <div class="msg" [class.user]="m.role === 'user'">
+       <app-rich-message [content]="m.content" [role]="m.role" />
+      </div>
+    }
+    @if (loading()) {
+      <div class="msg assistant">Thinking…</div>
+    }
+  </div>
+
+  <form class="composer" (ngSubmit)="send()">
+    <input
+      type="text"
+      name="prompt"
+      [(ngModel)]="promptText"
+      placeholder="Ask about {{ subject.code }} syllabus..."
+      [disabled]="loading()"
+    />
+    <button type="submit" [disabled]="loading()">Send</button>
+  </form>
+</aside>

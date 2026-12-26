@@ -1,0 +1,168 @@
+<div class="chat-shell">
+  <!-- Minimal Gemini/ChatGPT-style top bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="icon-link" routerLink="/" [queryParams]="queryBackParams()" aria-label="Back to syllabus">
+        ←
+      </a>
+      <div class="brand-title">
+        <span class="subject-name">{{ subjectTitle() || subjectCode() }}</span>
+        <span class="unit-pill">{{ activeUnitLabel() }}</span>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" class="pill-btn" (click)="contextOpen.set(!contextOpen())">
+        {{ contextOpen() ? 'Hide scope' : 'Scope' }}
+      </button>
+      @if (messages().length) {
+        <button type="button" class="pill-btn subtle" (click)="clearChat()">Clear</button>
+      }
+    </div>
+  </header>
+
+  <!-- Collapsible syllabus & unit bar (keeps default canvas clean) -->
+  @if (contextOpen()) {
+    <section class="scope-bar">
+      <div class="scope-inner">
+        <span class="scope-meta">{{ regulation() }} · {{ branch() }} · Sem {{ semester() }} · {{ subjectCode() }}</span>
+
+
+                    <select
+  class="unit-select"
+  [ngModel]="unitCode()"
+  (ngModelChange)="onUnitChange($event)">
+  <option value="">All Units</option>
+  @for (u of subject()?.units ?? []; track u.unit) {
+    <option [value]="u.unit">Unit {{ u.unit }}: {{ u.title }}</option>
+  }
+</select>
+
+      </div>
+    </section>
+  }
+
+  <!-- Centered conversation stream -->
+  <main class="thread-scroll">
+    <div class="thread-column">
+      @if (error(); as err) {
+        <div class="error-toast">{{ err }}</div>
+      }
+
+      @if (!messages().length && !loading()) {
+        <div class="welcome-state">
+          <div class="welcome-mark">✦</div>
+          <h2>What do you want to master in {{ subjectTitle() || subjectCode() }}?</h2>
+          <p>{{ regulation() }} · {{ branch() }} · {{ activeUnitLabel() }}</p>
+
+          <div class="starter-grid">
+            <button type="button" class="starter-card" (click)="useQuickPrompt('Explain the core concepts of this unit with intuition and examples')">
+              <strong>Core intuition</strong>
+              <span>Step-by-step breakdown</span>
+            </button>
+            <button type="button" class="starter-card" (click)="useQuickPrompt('Give 2 important JNTUH 10-mark exam questions with full derivations')">
+              <strong>10-mark Qs</strong>
+              <span>Exam-ready solutions</span>
+            </button>
+            <button type="button" class="starter-card" (click)="useQuickPrompt('Summarize key formulas, edge cases, and a quick revision table')">
+              <strong>Formula sheet</strong>
+              <span>Compact revision table</span>
+            </button>
+            <button type="button" class="starter-card" (click)="useQuickPrompt('Recommend the best YouTube lectures for this topic')">
+              <strong>Video lectures</strong>
+              <span>Curated study clips</span>
+            </button>
+          </div>
+        </div>
+      }
+
+      @for (m of messages(); track m.id) {
+        @if (m.role === 'user') {
+          <div class="turn user-turn">
+            <div class="user-bubble">{{ m.content }}</div>
+          </div>
+        } @else {
+          <article class="turn assistant-turn">
+            <div class="assistant-avatar" aria-hidden="true">✦</div>
+            <div class="assistant-content">
+              <app-rich-message [content]="m.content" [role]="m.role" />
+
+              @if (m.videos?.length) {
+                <div class="video-strip">
+                  @for (v of m.videos; track v.videoId) {
+                    <div class="video-tile">
+                      <button type="button" class="thumb-btn" (click)="playingVideoId.set(v.videoId)">
+                        <img [src]="v.thumbnailUrl" [alt]="v.title" loading="lazy" />
+                        <span class="play-chip">▶ Play</span>
+                      </button>
+                      <div class="video-meta">
+                        <a [href]="v.watchUrl" target="_blank" rel="noopener">{{ v.title }}</a>
+                        <small>{{ v.channelTitle }} · {{ v.duration }}</small>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+
+              <div class="turn-footer">
+                <span class="timestamp">{{ m.timestamp }}</span>
+                <button type="button" class="copy-btn" (click)="copyMessage(m)">
+                  {{ copiedId() === m.id ? 'Copied' : 'Copy' }}
+                </button>
+              </div>
+            </div>
+          </article>
+        }
+      }
+
+      @if (loading()) {
+        <div class="turn assistant-turn">
+          <div class="assistant-avatar pulse" aria-hidden="true">✦</div>
+          <div class="assistant-content thinking-row">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          </div>
+        </div>
+      }
+
+      @if (playingVideoId(); as vid) {
+        <section class="player-card">
+          <div class="player-bar">
+            <span>Lecture Player</span>
+            <button type="button" class="pill-btn" (click)="playingVideoId.set(null)">Close</button>
+          </div>
+          <iframe
+            [src]="safeEmbedUrl(vid)"
+            title="Lecture video"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowfullscreen>
+          </iframe>
+        </section>
+      }
+
+      <div #threadEnd></div>
+    </div>
+  </main>
+
+  <!-- Floating Gemini/ChatGPT-style composer -->
+  <footer class="composer-dock">
+    <form class="composer-column" (ngSubmit)="send()">
+      <div class="composer-box">
+        <textarea
+          #promptBox
+          rows="1"
+          name="prompt"
+          [(ngModel)]="prompt"
+          (input)="autoResize()"
+          (keydown)="onComposerKeydown($event)"
+          placeholder="Ask anything about this subject, formula, or exam question…"
+          [disabled]="loading()"></textarea>
+        <button type="submit" class="send-btn" [disabled]="loading() || !prompt.trim()">
+          ↑
+        </button>
+      </div>
+      <div class="composer-hint">
+        Enter to send · Shift+Enter for new line · Grounded to {{ regulation() }} {{ branch() }}
+      </div>
+    </form>
+  </footer>
+</div>

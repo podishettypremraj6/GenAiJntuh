@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/.angular/
+**/.vs/
+**/.vscode/
+**/.git/
+**/dist/
+*.user
+*.suo
+.env*
