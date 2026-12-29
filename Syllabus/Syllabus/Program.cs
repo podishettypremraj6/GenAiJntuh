@@ -39,7 +39,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 */
 
-// 4. Add CORS so Angular (localhost:4200) can call this API
+// 4. Add CORS so Angular (localhost:4200) can call this APIs
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
