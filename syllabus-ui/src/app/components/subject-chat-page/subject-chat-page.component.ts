@@ -31,6 +31,8 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  attachments?: string[];
+  edited?: boolean;
   videos?: VideoRecommendation[];
   timestamp: string;
 }
@@ -67,6 +69,12 @@ export class SubjectChatPageComponent implements OnInit {
   readonly contextOpen = signal(false);
   readonly copiedId = signal<string | null>(null);
 
+  readonly attachedFiles = signal<File[]>([]);
+  readonly plusMenuOpen = signal(false);
+
+  readonly editingMessageId = signal<string | null>(null);
+  editDraft = '';
+
   prompt = '';
 
   readonly queryBackParams = computed(() => ({
@@ -75,18 +83,18 @@ export class SubjectChatPageComponent implements OnInit {
     semester: this.semester()
   }));
 
-readonly activeUnitLabel = computed(() => {
-  const code = this.unitCode();
-  if (!code) return 'All Units';
-  const match = this.subject()?.units?.find((u) => {
-    const unitKey = String((u as { unitCode?: string; code?: string; unit?: string | number }).unitCode
-      ?? (u as { code?: string }).code
-      ?? (u as { unit?: string | number }).unit
-      ?? '');
-    return unitKey.toUpperCase() === code.toUpperCase();
+  readonly activeUnitLabel = computed(() => {
+    const code = this.unitCode();
+    if (!code) return 'All Units';
+    const match = this.subject()?.units?.find((u) => {
+      const unitKey = String((u as { unitCode?: string; code?: string; unit?: string | number }).unitCode
+        ?? (u as { code?: string }).code
+        ?? (u as { unit?: string | number }).unit
+        ?? '');
+      return unitKey.toUpperCase() === code.toUpperCase();
+    });
+    return match ? `${match.title}` : `Unit ${code}`;
   });
-  return match ? `${match.title}` : `Unit ${code}`;
-});
 
   ngOnInit(): void {
     const params = this.route.snapshot.paramMap;
@@ -107,6 +115,9 @@ readonly activeUnitLabel = computed(() => {
     this.unitCode.set(nextUnit);
     this.playingVideoId.set(null);
     this.error.set(null);
+    this.plusMenuOpen.set(false);
+    this.editingMessageId.set(null);
+    this.editDraft = '';
     this.loadHistory();
   }
 
@@ -119,6 +130,9 @@ readonly activeUnitLabel = computed(() => {
     this.messages.set([]);
     this.playingVideoId.set(null);
     this.error.set(null);
+    this.plusMenuOpen.set(false);
+    this.editingMessageId.set(null);
+    this.editDraft = '';
     this.writeStorage(this.storageKey(), JSON.stringify([]));
   }
 
@@ -129,6 +143,77 @@ readonly activeUnitLabel = computed(() => {
     setTimeout(() => {
       if (this.copiedId() === msg.id) this.copiedId.set(null);
     }, 1600);
+  }
+
+  startEditMessage(msg: ChatMessage): void {
+    if (msg.role !== 'user' || this.loading()) return;
+    this.editingMessageId.set(msg.id);
+    this.editDraft = msg.content;
+  }
+
+  cancelEditMessage(): void {
+    this.editingMessageId.set(null);
+    this.editDraft = '';
+  }
+
+  onEditKeydown(event: KeyboardEvent, msgId: string): void {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      this.saveAndResendEdit(msgId);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      this.cancelEditMessage();
+    }
+  }
+
+  saveAndResendEdit(msgId: string): void {
+    const trimmed = this.editDraft.trim();
+    if (!trimmed || this.loading()) return;
+
+    const idx = this.messages().findIndex((m) => m.id === msgId);
+    if (idx === -1) return;
+
+    const target = this.messages()[idx];
+    const editedUserMsg: ChatMessage = {
+      ...target,
+      content: trimmed,
+      edited: true,
+      timestamp: this.nowTime()
+    };
+
+    const branched = [...this.messages().slice(0, idx), editedUserMsg];
+    this.messages.set(branched);
+    this.writeStorage(this.storageKey(), JSON.stringify(branched));
+
+    this.editingMessageId.set(null);
+    this.editDraft = '';
+    this.dispatchChatRequest(branched, trimmed, []);
+  }
+
+  canSend(): boolean {
+    return this.prompt.trim().length > 0 || this.attachedFiles().length > 0;
+  }
+
+  triggerUpload(input: HTMLInputElement): void {
+    this.plusMenuOpen.set(false);
+    input.click();
+  }
+
+  onFilesSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (!input.files?.length) return;
+    this.attachedFiles.update((prev) => [...prev, ...Array.from(input.files!)]);
+    input.value = '';
+  }
+
+  removeAttachment(index: number): void {
+    this.attachedFiles.update((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  exportPdf(): void {
+    this.plusMenuOpen.set(false);
+    if (!isPlatformBrowser(this.platformId)) return;
+    window.print();
   }
 
   onComposerKeydown(event: KeyboardEvent): void {
@@ -147,72 +232,127 @@ readonly activeUnitLabel = computed(() => {
 
   send(): void {
     const text = this.prompt.trim();
-    if (!text || this.loading()) return;
+    const files = this.attachedFiles();
+    if ((!text && !files.length) || this.loading()) return;
 
+    this.plusMenuOpen.set(false);
     this.prompt = '';
+    this.attachedFiles.set([]);
     if (this.promptBox?.nativeElement) {
       this.promptBox.nativeElement.style.height = 'auto';
     }
 
-    this.error.set(null);
-    this.loading.set(true);
-
     const userMsg: ChatMessage = {
       id: crypto.randomUUID?.() ?? `${Date.now()}-u`,
       role: 'user',
-      content: text,
+      content: text || `Uploaded ${files.length} file(s)`,
+      attachments: files.map((f) => f.name),
       timestamp: this.nowTime()
     };
 
     const updated = [...this.messages(), userMsg];
     this.messages.set(updated);
     this.writeStorage(this.storageKey(), JSON.stringify(updated));
+
+    this.dispatchChatRequest(updated, text, files);
+  }
+
+  private activeUnitFullLabel(): string | null {
+    const code = this.unitCode().trim();
+    if (!code) return null;
+
+    const label = this.activeUnitLabel().trim();
+    if (!label || label.toLowerCase() === `unit ${code.toLowerCase()}`) {
+      return `Unit ${code}`;
+    }
+    return label.toLowerCase().startsWith('unit ') ? label : `Unit ${code}: ${label}`;
+  }
+
+  private buildScopedMessage(rawMessage: string): string {
+    const unitFull = this.activeUnitFullLabel();
+    if (!unitFull) return rawMessage;
+
+    const prefix = `[${unitFull}]`;
+    if (rawMessage.startsWith(prefix)) return rawMessage;
+    return `${prefix} ${rawMessage}`;
+  }
+
+  private dispatchChatRequest(
+    conversation: ChatMessage[],
+    text: string,
+    files: File[]
+  ): void {
+    this.error.set(null);
+    this.loading.set(true);
     this.scrollToBottom();
 
-    const payload = {
-      regulation: this.regulation(),
-      branch: this.branch(),
-      semester: this.semester(),
-      subjectCode: this.subjectCode(),
-      unitCode: this.unitCode() || null,
-      message: text,
-      history: updated.slice(-8).map((m) => ({ role: m.role, content: m.content }))
-    };
+    const unitFull = this.activeUnitFullLabel();
+    const scopedMessage = this.buildScopedMessage(text);
 
-    
-      const chatUrl = buildApiUrl('/api/ai/chat', this.apiBaseUrl);
+    const historySlice = conversation
+      .slice(-8)
+      .map((m) => ({ role: m.role, content: m.content }));
+    const chatUrl = buildApiUrl('/api/ai/chat', this.apiBaseUrl);
 
-      fetch(chatUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+    const requestInit: RequestInit = files.length
+      ? (() => {
+          const fd = new FormData();
+          fd.append('regulation', this.regulation());
+          fd.append('branch', this.branch());
+          fd.append('semester', this.semester());
+          fd.append('subjectCode', this.subjectCode());
+          if (this.unitCode()) {
+            fd.append('unitCode', this.unitCode());
+          }
+          if (unitFull) {
+            fd.append('unitTitle', unitFull);
+          }
+          fd.append('message', scopedMessage);
+          fd.append('history', JSON.stringify(historySlice));
+          for (const file of files) {
+            fd.append('files', file, file.name);
+          }
+          return { method: 'POST', body: fd };
+        })()
+      : {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            regulation: this.regulation(),
+            branch: this.branch(),
+            semester: this.semester(),
+            subjectCode: this.subjectCode(),
+            unitCode: this.unitCode() || null,
+            unitTitle: unitFull,
+            message: scopedMessage,
+            history: historySlice
+          })
+        };
+
+    fetch(chatUrl, requestInit)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<{ reply?: string; videos?: VideoRecommendation[] }>;
       })
-  .then(async (res) => {
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.json() as Promise<{ reply?: string; videos?: VideoRecommendation[] }>;
-  })
-  .then((data) => {
-    const assistantMsg: ChatMessage = {
-      id: crypto.randomUUID?.() ?? `${Date.now()}-a`,
-      role: 'assistant',
-      content: data.reply ?? 'No response returned.',
-      videos: data.videos ?? [],
-      timestamp: this.nowTime()
-    };
-    const nextMessages = [...this.messages(), assistantMsg];
-    this.messages.set(nextMessages);
-    this.writeStorage(this.storageKey(), JSON.stringify(nextMessages));
-  })
-  .catch((err: unknown) => {
-    this.error.set(err instanceof Error ? err.message : 'Failed to reach AI service.');
-  })
-  .finally(() => {
-    this.loading.set(false);
-    this.scrollToBottom();
-  });
-
-
-
+      .then((data) => {
+        const assistantMsg: ChatMessage = {
+          id: crypto.randomUUID?.() ?? `${Date.now()}-a`,
+          role: 'assistant',
+          content: data.reply ?? 'No response returned.',
+          videos: data.videos ?? [],
+          timestamp: this.nowTime()
+        };
+        const nextMessages = [...this.messages(), assistantMsg];
+        this.messages.set(nextMessages);
+        this.writeStorage(this.storageKey(), JSON.stringify(nextMessages));
+      })
+      .catch((err: unknown) => {
+        this.error.set(err instanceof Error ? err.message : 'Failed to reach AI service.');
+      })
+      .finally(() => {
+        this.loading.set(false);
+        this.scrollToBottom();
+      });
   }
 
   safeEmbedUrl(videoId: string): SafeResourceUrl {

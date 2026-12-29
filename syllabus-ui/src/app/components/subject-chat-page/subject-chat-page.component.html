@@ -12,6 +12,9 @@
     </div>
 
     <div class="topbar-actions">
+      @if (messages().length) {
+        <button type="button" class="pill-btn" (click)="exportPdf()">Export PDF</button>
+      }
       <button type="button" class="pill-btn" (click)="contextOpen.set(!contextOpen())">
         {{ contextOpen() ? 'Hide scope' : 'Scope' }}
       </button>
@@ -27,17 +30,15 @@
       <div class="scope-inner">
         <span class="scope-meta">{{ regulation() }} · {{ branch() }} · Sem {{ semester() }} · {{ subjectCode() }}</span>
 
-
-                    <select
-  class="unit-select"
-  [ngModel]="unitCode()"
-  (ngModelChange)="onUnitChange($event)">
-  <option value="">All Units</option>
-  @for (u of subject()?.units ?? []; track u.unit) {
-    <option [value]="u.unit">Unit {{ u.unit }}: {{ u.title }}</option>
-  }
-</select>
-
+        <select
+          class="unit-select"
+          [ngModel]="unitCode()"
+          (ngModelChange)="onUnitChange($event)">
+          <option value="">All Units</option>
+          @for (u of subject()?.units ?? []; track u.unit) {
+            <option [value]="u.unit">Unit {{ u.unit }}: {{ u.title }}</option>
+          }
+        </select>
       </div>
     </section>
   }
@@ -79,7 +80,52 @@
       @for (m of messages(); track m.id) {
         @if (m.role === 'user') {
           <div class="turn user-turn">
-            <div class="user-bubble">{{ m.content }}</div>
+            @if (editingMessageId() === m.id) {
+              <div class="edit-card">
+                <textarea
+                  class="edit-textarea"
+                  rows="3"
+                  [(ngModel)]="editDraft"
+                  (keydown)="onEditKeydown($event, m.id)"
+                  [disabled]="loading()"></textarea>
+                <div class="edit-actions">
+                  <button type="button" class="pill-btn subtle" (click)="cancelEditMessage()">Cancel</button>
+                  <button
+                    type="button"
+                    class="edit-save-btn"
+                    [disabled]="loading() || !editDraft.trim()"
+                    (click)="saveAndResendEdit(m.id)">
+                    Send
+                  </button>
+                </div>
+              </div>
+            } @else {
+              <div class="user-bubble-wrap">
+                <div class="user-bubble">
+                  <div>{{ m.content }}</div>
+                  @if (m.attachments?.length) {
+                    <div class="bubble-files">
+                      @for (name of m.attachments; track name) {
+                        <span class="file-tag">{{ name }}</span>
+                      }
+                    </div>
+                  }
+                </div>
+                <div class="user-turn-meta">
+                  @if (m.edited) {
+                    <span class="edited-label">Edited</span>
+                  }
+                  <button
+                    type="button"
+                    class="edit-msg-btn"
+                    [disabled]="loading()"
+                    (click)="startEditMessage(m)"
+                    aria-label="Edit message">
+                    Edit
+                  </button>
+                </div>
+              </div>
+            }
           </div>
         } @else {
           <article class="turn assistant-turn">
@@ -146,7 +192,50 @@
   <!-- Floating Gemini/ChatGPT-style composer -->
   <footer class="composer-dock">
     <form class="composer-column" (ngSubmit)="send()">
+      @if (attachedFiles().length) {
+        <div class="attachment-strip" aria-label="Attached files">
+          @for (file of attachedFiles(); track file.name + file.size; let i = $index) {
+            <span class="file-chip">
+              <span class="file-name">{{ file.name }}</span>
+              <button type="button" (click)="removeAttachment(i)" aria-label="Remove file">×</button>
+            </span>
+          }
+        </div>
+      }
+
+      @if (plusMenuOpen()) {
+        <div class="plus-menu" role="menu">
+          <button type="button" role="menuitem" (click)="triggerUpload(fileInput)">
+            Upload files (PDF, notes, images)
+          </button>
+          @if (messages().length) {
+            <button type="button" role="menuitem" (click)="exportPdf()">
+              Export chat to PDF
+            </button>
+          }
+        </div>
+      }
+
       <div class="composer-box">
+        <input
+          #fileInput
+          type="file"
+          class="sr-only"
+          multiple
+          accept=".pdf,.txt,.md,.png,.jpg,.jpeg,.webp"
+          (change)="onFilesSelected($event)"
+        />
+
+        <button
+          type="button"
+          class="plus-btn"
+          (click)="plusMenuOpen.set(!plusMenuOpen())"
+          [disabled]="loading()"
+          aria-label="Upload or export options"
+          title="Upload or export">
+          +
+        </button>
+
         <textarea
           #promptBox
           rows="1"
@@ -156,10 +245,12 @@
           (keydown)="onComposerKeydown($event)"
           placeholder="Ask anything about this subject, formula, or exam question…"
           [disabled]="loading()"></textarea>
-        <button type="submit" class="send-btn" [disabled]="loading() || !prompt.trim()">
+
+        <button type="submit" class="send-btn" [disabled]="loading() || !canSend()">
           ↑
         </button>
       </div>
+
       <div class="composer-hint">
         Enter to send · Shift+Enter for new line · Grounded to {{ regulation() }} {{ branch() }}
       </div>

@@ -44,12 +44,16 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:4200")
+        policy.WithOrigins(
+                "http://localhost:4200",
+                "https://localhost",
+                "capacitor://localhost",
+                "https://genaijntuh-1.onrender.com"
+              )
               .AllowAnyHeader()
               .AllowAnyMethod();
     });
 });
-
 
 
 
@@ -85,4 +89,3 @@ app.MapControllers();
 app.MapFallbackToFile("index.html"); // Angular client-side routes
 app.Run();
 
-app.Run();
