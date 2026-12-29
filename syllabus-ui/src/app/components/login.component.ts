@@ -72,7 +72,7 @@ export interface UserSession {
       box-sizing: border-box;
     }
 
-    .auth-shell {
+   .auth-shell {
       min-height: 100dvh;
       width: 100%;
       display: grid;
@@ -80,11 +80,8 @@ export interface UserSession {
       padding: 20px 16px;
       overflow-x: hidden;
       font-family: inherit;
-      color: #0f172a;
-      background:
-        radial-gradient(circle at 20% 10%, rgba(59, 130, 246, 0.08), transparent 45%),
-        radial-gradient(circle at 80% 90%, rgba(16, 185, 129, 0.06), transparent 45%),
-        #f8fafc;
+      color: var(--text-primary, #0f172a);
+      background: var(--app-bg, var(--bg-surface, #ffffff));
     }
 
     .auth-card {
